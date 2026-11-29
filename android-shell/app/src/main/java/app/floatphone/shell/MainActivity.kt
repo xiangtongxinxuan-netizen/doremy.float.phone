@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewAssetLoader
 import app.floatphone.shell.bridge.MusicBridge
 import app.floatphone.shell.media.MediaStateStore
 import org.json.JSONObject
@@ -127,6 +128,14 @@ class MainActivity : AppCompatActivity() {
 
         webView.addJavascriptInterface(ShellBridge(), "AndroidShell")
         val siteOrigin = Uri.parse(SITE_URL).let { "${it.scheme}://${it.host}" }
+        val bundledChat = if (BuildConfig.BUNDLED_CHAT) {
+            val assetsHandler = WebViewAssetLoader.AssetsPathHandler(this)
+            WebViewAssetLoader.Builder()
+                .addPathHandler("/") { path ->
+                    assetsHandler.handle(if (path.isEmpty()) "index.html" else path)
+                }
+                .build()
+        } else null
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(
                 webView,
@@ -138,6 +147,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest,
+            ): android.webkit.WebResourceResponse? {
+                return bundledChat?.shouldInterceptRequest(request.url)
+                    ?: super.shouldInterceptRequest(view, request)
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 if (Uri.parse(url).host == Uri.parse(SITE_URL).host) installMusicBridgeApi(view)

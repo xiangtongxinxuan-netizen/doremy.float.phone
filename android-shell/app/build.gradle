@@ -23,6 +23,7 @@ android {
         versionCode 29
         versionName "1.1.0"
         buildConfigField "String", "SITE_URL", "\"${siteUrl}\""
+        buildConfigField "boolean", "BUNDLED_CHAT", "false"
     }
 
     buildFeatures { buildConfig true }
@@ -42,10 +43,21 @@ android {
         debug {
             applicationIdSuffix ".music02test"
             versionNameSuffix "-music02test"
+            if (providers.gradleProperty("bundleMusic03bChat").orNull == "true") {
+                applicationIdSuffix ".music03btest"
+                versionNameSuffix "-music03btest"
+                buildConfigField "String", "SITE_URL", '"https://appassets.androidplatform.net"'
+                buildConfigField "boolean", "BUNDLED_CHAT", "true"
+            }
         }
         release {
             minifyEnabled false
             if (ksFile) signingConfig signingConfigs.release
+        }
+    }
+    sourceSets {
+        if (providers.gradleProperty("bundleMusic03bChat").orNull == "true") {
+            debug.assets.srcDir(rootProject.file("../out"))
         }
     }
     compileOptions {
