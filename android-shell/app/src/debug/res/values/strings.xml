@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">dear Leon MUSIC-02 Test</string>
     <string name="netease_media_listener_name">dear Leon MUSIC-02 Test 媒体状态读取</string>
+    <string name="music_diagnostics_name">MUSIC-02 媒体诊断</string>
 </resources>

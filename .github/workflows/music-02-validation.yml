@@ -63,7 +63,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          gradle -p android-shell assembleDebug --stacktrace --console=plain 2>&1 | tee debug-build.log
+          gradle -p android-shell assembleDebug processReleaseMainManifest --stacktrace --console=plain 2>&1 | tee debug-build.log
           status=${PIPESTATUS[0]}
           set -e
           if [[ $status -ne 0 ]]; then
@@ -81,6 +81,11 @@ jobs:
           badging="$($aapt dump badging "$apk")"
           grep -Fq "package: name='app.floatphone.shell.music02test'" <<<"$badging"
           grep -Fq "application-label:'dear Leon MUSIC-02 Test'" <<<"$badging"
+          xmltree="$($aapt dump xmltree "$apk" AndroidManifest.xml)"
+          grep -Fq 'app.floatphone.shell.debug.MusicDiagnosticsActivity' <<<"$xmltree"
+          release_manifest="$(find android-shell/app/build/intermediates/merged_manifest/release -name AndroidManifest.xml -print | head -n 1)"
+          test -n "$release_manifest" -a -f "$release_manifest"
+          ! grep -Fq 'MusicDiagnosticsActivity' "$release_manifest"
           grep -Fq 'applicationId "app.floatphone.shell"' android-shell/app/build.gradle
           grep -Fq 'applicationIdSuffix ".music02test"' android-shell/app/build.gradle
 
