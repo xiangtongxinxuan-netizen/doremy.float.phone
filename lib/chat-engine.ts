@@ -362,6 +362,8 @@ type ChatPromptBuildOptions = {
     activateAllWorldBooks?: boolean;
     toolsAllowed?: boolean;
     forceEnableTools?: boolean;
+    /** 仅本次模型请求可见，不写入聊天记录或记忆。 */
+    transientSystemContext?: string;
 };
 
 function matchesPromptProfileRef(prompt: { identifier: string; name?: string }, refs: Set<string>): boolean {
@@ -1982,6 +1984,14 @@ export async function buildChatPromptMessages(
         offlineSummaryTag: preset?.story_summary_tag?.trim() || "summary",
         nativeToolHistory: usesNativeActions,
     });
+    const transientSystemContext = options?.transientSystemContext?.trim();
+    if (transientSystemContext) {
+        const historyStart = llmMessages.findIndex(message => message.role !== "system");
+        llmMessages.splice(historyStart < 0 ? llmMessages.length : historyStart, 0, {
+            role: "system",
+            content: transientSystemContext,
+        });
+    }
     if (promptProfile?.output === "plain_text") {
         llmMessages.push({
             role: "system",
