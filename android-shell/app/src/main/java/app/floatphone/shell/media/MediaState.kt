@@ -24,14 +24,15 @@ data class MediaState(
 ) {
     fun estimatedPositionAt(elapsedRealtimeMs: Long): Long {
         val estimate = if (playbackState == "PLAYING") {
-            basePositionMs +
-                ((elapsedRealtimeMs - positionUpdatedAtElapsedRealtimeMs).coerceAtLeast(0L) * speed)
-                    .roundToLong()
+            basePositionMs.toDouble() +
+                (elapsedRealtimeMs - positionUpdatedAtElapsedRealtimeMs)
+                    .coerceAtLeast(0L)
+                    .toDouble() * speed.toDouble()
         } else {
-            basePositionMs
+            basePositionMs.toDouble()
         }
-        val nonNegative = estimate.coerceAtLeast(0L)
-        return if (durationMs > 0L) nonNegative.coerceAtMost(durationMs) else nonNegative
+        val upperBound = if (durationMs > 0L) durationMs.toDouble() else Long.MAX_VALUE.toDouble()
+        return estimate.coerceIn(0.0, upperBound).roundToLong()
     }
 
     fun toJson(elapsedRealtimeMs: Long): String = JSONObject().apply {

@@ -93,6 +93,7 @@ class MusicDiagnosticsActivity : AppCompatActivity() {
         val hasPermission = musicBridge.isNotificationListenerEnabled()
         val listenerConnected = hasPermission && state.availability !in DISCONNECTED_AVAILABILITY
         val permissionText = if (hasPermission) "已授权" else "未授权（请打开通知使用权设置）"
+        val estimatedPositionMs = state.estimatedPositionAt(SystemClock.elapsedRealtime())
         val observedAt = if (state.observedAtEpochMs > 0L) {
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
                 .format(Date(state.observedAtEpochMs))
@@ -109,7 +110,7 @@ class MusicDiagnosticsActivity : AppCompatActivity() {
             appendLine("歌手：${state.artist.ifBlank { "—" }}")
             appendLine("专辑：${state.album.ifBlank { "—" }}")
             appendLine("总时长：${formatDuration(state.durationMs)}")
-            appendLine("当前估算进度：${formatDuration(state.estimatedPositionAt(SystemClock.elapsedRealtime()))}")
+            appendLine("当前估算进度：${formatDuration(estimatedPositionMs)}")
             appendLine("speed：${state.speed}")
             appendLine("availableActions：${state.availableActions}")
             appendLine("revision：${state.revision}")

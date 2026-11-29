@@ -40,6 +40,53 @@ class MediaStateTest {
     @Test fun durationClampsPosition() =
         assertEquals(2_000L, state(durationMs = 2_000L).estimatedPositionAt(5_000L))
 
+    @Test fun diagnosticPositionCannotExceedFourMinutesSeventeenSeconds() =
+        assertEquals(
+            257_000L,
+            state(
+                durationMs = 257_000L,
+                basePositionMs = 341_000L,
+                updatedAtMs = 1_000L,
+            ).estimatedPositionAt(2_000L),
+        )
+
+    @Test fun changedTrackUsesNewSnapshotPosition() {
+        val previousTrack = state(
+            durationMs = 257_000L,
+            basePositionMs = 250_000L,
+            updatedAtMs = 1_000L,
+        ).copy(revision = 1L)
+        val changedTrack = state(
+            durationMs = 126_000L,
+            basePositionMs = 25_000L,
+            updatedAtMs = 10_000L,
+        ).copy(revision = 2L)
+
+        assertEquals(257_000L, previousTrack.estimatedPositionAt(20_000L))
+        assertEquals(26_000L, changedTrack.estimatedPositionAt(11_000L))
+    }
+
+    @Test fun pausedDiagnosticPositionDoesNotAdvance() =
+        assertEquals(
+            25_000L,
+            state(
+                playbackState = "PAUSED",
+                durationMs = 126_000L,
+                basePositionMs = 25_000L,
+                updatedAtMs = 1_000L,
+            ).estimatedPositionAt(341_000L),
+        )
+
+    @Test fun unknownDurationCannotProduceNegativePosition() =
+        assertEquals(
+            0L,
+            state(
+                durationMs = 0L,
+                basePositionMs = -341_000L,
+                updatedAtMs = 1_000L,
+            ).estimatedPositionAt(2_000L),
+        )
+
     @Test fun missingDurationOnlyClampsToZero() =
         assertEquals(0L, state(durationMs = 0L, basePositionMs = -5L).estimatedPositionAt(1_000L))
 
