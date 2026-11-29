@@ -1,0 +1,20 @@
+name: MUSIC-03B Validation
+
+on:
+  push:
+    branches:
+      - codex/music-03b-chat-context
+
+permissions:
+  contents: read
+
+jobs:
+  music-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run music context and bridge tests
+        run: node --test tests/music-chat-context.test.mjs lib/native-music-bridge.test.ts
