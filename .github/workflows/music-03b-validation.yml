@@ -40,7 +40,7 @@ jobs:
       - run: npm ci
       - name: Export chat web assets
         run: |
-          npm run build
+          NEXT_PUBLIC_SELF_HOSTED_MODE=true npm run build
           test -f out/index.html
       - name: Build isolated debug APK
         run: gradle -p android-shell -PbundleMusic03bChat=true assembleDebug
