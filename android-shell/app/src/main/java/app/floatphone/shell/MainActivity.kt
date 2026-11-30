@@ -135,7 +135,7 @@ class MainActivity : AppCompatActivity() {
                     val assetPath = when {
                         path.isEmpty() -> "index.html"
                         path.startsWith("_next/") ->
-                            "next-web-assets/" + path.removePrefix("_next/")
+    "next-web-assets/" + path.removePrefix("_next/").replace("static/chunks/app/_not-found/", "static/chunks/app/not-found/")                        
                         else -> path
                     }
                     assetsHandler.handle(assetPath)
