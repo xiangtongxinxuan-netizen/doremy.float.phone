@@ -132,7 +132,13 @@ class MainActivity : AppCompatActivity() {
             val assetsHandler = WebViewAssetLoader.AssetsPathHandler(this)
             WebViewAssetLoader.Builder()
                 .addPathHandler("/") { path ->
-                    assetsHandler.handle(if (path.isEmpty()) "index.html" else path)
+                    val assetPath = when {
+                        path.isEmpty() -> "index.html"
+                        path.startsWith("_next/") ->
+                            "next-web-assets/" + path.removePrefix("_next/")
+                        else -> path
+                    }
+                    assetsHandler.handle(assetPath)
                 }
                 .build()
         } else null

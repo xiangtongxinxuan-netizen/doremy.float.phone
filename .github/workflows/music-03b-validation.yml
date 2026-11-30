@@ -42,6 +42,8 @@ jobs:
         run: |
           NEXT_PUBLIC_SELF_HOSTED_MODE=true npm run build
           test -f out/index.html
+          # Android asset packaging can skip directories starting with "_".
+          mv out/_next out/next-web-assets
       - name: Build isolated debug APK
         run: gradle -p android-shell -PbundleMusic03bChat=true assembleDebug
       - name: Verify APK identity and bundled page
@@ -50,6 +52,18 @@ jobs:
           aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
           "$aapt" dump badging "$apk" | grep "^package: name='app.floatphone.shell.music03btest'"
           unzip -p "$apk" assets/index.html | cmp - out/index.html
+          python3 - "$apk" <<'PY'
+          import pathlib
+          import sys
+          import zipfile
+
+          root = pathlib.Path("out/next-web-assets")
+          files = {f"assets/{path.relative_to('out').as_posix()}" for path in root.rglob("*") if path.is_file()}
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              missing = files - set(apk.namelist())
+          if not files or missing:
+              sys.exit(f"Missing bundled Next.js assets: {sorted(missing)[:10]}")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: music-03b-bundled-debug-apk
