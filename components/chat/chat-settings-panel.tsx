@@ -1,5 +1,8 @@
 "use client";
 
+import { getNeteaseMediaState } from "@/lib/native-music-bridge";
+import { parseLrc } from "@/lib/music-lyrics";
+
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
     CHAT_INITIAL_VISIBLE_MESSAGE_COUNT,
@@ -397,6 +400,10 @@ export function ChatSettingsPanel({
     const [streamOnline, setStreamOnline] = useState(session.streamOnline === true);
     const [streamOffline, setStreamOffline] = useState(session.streamOffline === true);
     const [shareNeteaseMusicContext, setShareNeteaseMusicContext] = useState(session.shareNeteaseMusicContext === true);
+    const [lyricDraft, setLyricDraft] = useState("");
+    const [lyricStatus, setLyricStatus] = useState("");
+    const [lyricBusy, setLyricBusy] = useState(false);
+    const [lyricBinding, setLyricBinding] = useState(session.musicLyricBinding ?? null);
     const defaultBilingualPrompt = session.isGroup ? DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT : DEFAULT_CHAT_BILINGUAL_PROMPT;
     const defaultOfflineBilingualPrompt = session.isGroup ? DEFAULT_GROUP_OFFLINE_CHAT_BILINGUAL_PROMPT : DEFAULT_OFFLINE_CHAT_BILINGUAL_PROMPT;
     const [bilingualTranslationPrompt, setBilingualTranslationPrompt] = useState(session.bilingualTranslationPrompt || defaultBilingualPrompt);
@@ -1109,6 +1116,52 @@ export function ChatSettingsPanel({
                                 />
                             </div>
                         </div>
+                        {!session.isGroup && shareNeteaseMusicContext && (
+                            <div className="menu-item">
+                                <div className="menu-label-group">
+                                    <label className="menu-label">
+                                        当前曲目歌词（LRC）
+                                        <textarea className="ui-textarea" value={lyricDraft}
+                                            maxLength={65536} onChange={event => setLyricDraft(event.target.value)}
+                                            placeholder="[00:10.00] 歌词" />
+                                    </label>
+                                    <button type="button" disabled={lyricBusy} onClick={async () => {
+                                        if (!parseLrc(lyricDraft).some(line => line.text)) {
+                                            setLyricStatus("请粘贴带时间戳的歌词。");
+                                            return;
+                                        }
+                                        setLyricBusy(true);
+                                        try {
+                                            const result = await getNeteaseMediaState();
+                                            if (!result.supported || result.value.availability !== "active"
+                                                || !result.value.sessionActive || !result.value.title.trim()
+                                                || !result.value.artist.trim() || result.value.durationMs <= 0) {
+                                                setLyricStatus("请先在网易云播放有完整曲目信息的歌曲。");
+                                                return;
+                                            }
+                                            const { title, artist, durationMs } = result.value;
+                                            const binding = { title, artist, durationMs, lrc: lyricDraft };
+                                            updateSession({ musicLyricBinding: binding });
+                                            setLyricBinding(binding);
+                                            setLyricDraft("");
+                                            setLyricStatus("已绑定当前曲目。");
+                                        } catch {
+                                            setLyricStatus("无法读取当前曲目，请重试。");
+                                        } finally {
+                                            setLyricBusy(false);
+                                        }
+                                    }}>绑定当前曲目</button>
+                                    {lyricBinding && (
+                                        <button type="button" disabled={lyricBusy} onClick={() => {
+                                            updateSession({ musicLyricBinding: null });
+                                            setLyricBinding(null);
+                                            setLyricStatus("已移除绑定。");
+                                        }}>移除《{lyricBinding.title}》歌词</button>
+                                    )}
+                                    <span className="menu-desc" role="status">{lyricStatus}</span>
+                                </div>
+                            </div>
+                        )}
                         {!session.isGroup && (
                             <div className="menu-item">
                                 <ChatInfoIcon icon={Music2} color={CONTENT_APP_ACCENTS.music} />

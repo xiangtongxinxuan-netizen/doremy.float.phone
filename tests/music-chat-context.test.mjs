@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildMusicChatContext, shouldShareMusicContext } from "../lib/music-chat-context.ts";
+import { currentLyric } from "../lib/music-lyrics.ts";
+
+test("LRC resolves the active line across boundaries and instrumental gaps", () => {
+    const lrc = "[00:10.00]第一句\n[00:20.00]\n[00:30.00]第二句";
+    assert.equal(currentLyric(lrc, 9999), undefined);
+    assert.equal(currentLyric(lrc, 10000), "第一句");
+    assert.equal(currentLyric(lrc, 25000), undefined);
+    assert.equal(currentLyric(lrc, 30000), "第二句");
+});
 
 test("sharing is opt-in and limited to manual private replies", () => {
     assert.equal(shouldShareMusicContext({ enabled: false, isGroup: false, trigger: "manual_private_reply" }), false);

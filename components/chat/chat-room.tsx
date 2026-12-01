@@ -3560,7 +3560,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         })) return undefined;
         const result = await getNeteaseMediaState();
         if (!result.supported) return undefined;
-        return buildMusicChatContext(result.value) ?? undefined;
+        return buildMusicChatContext(result.value, Date.now(), session.musicLyricBinding ?? undefined) ?? undefined;
     };
 
     const triggerAIResponse = async (trigger: MusicContextTrigger = "automatic_reply") => {

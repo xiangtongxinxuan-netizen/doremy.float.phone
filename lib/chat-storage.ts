@@ -63,6 +63,7 @@ export type ChatSession = {
     streamOffline?: boolean;
     /** 手动触发当前私聊回复时，共享一次网易云当前曲目与估算进度（默认关） */
     shareNeteaseMusicContext?: boolean;
+    musicLyricBinding?: import("./music-chat-context").MusicLyricBinding | null;
     /**
      * 线下摘要自动补提：模型没写 <summary> 时再发一次小请求让它补。默认开；
      * 关掉就只调一次 API，那一轮没摘要（不进短期记忆的事件流）。按次计费的接口想省一半调用时关它。
