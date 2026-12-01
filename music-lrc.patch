@@ -1,0 +1,221 @@
+From 8d8f1f453e45e51815eda3d95c9452be5148722f Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 1 Dec 2026 22:36:59 +0800
+Subject: [PATCH] feat(chat): align locally supplied lyrics with playback
+
+---
+ components/chat/chat-room.tsx           |  2 +-
+ components/chat/chat-settings-panel.tsx | 53 +++++++++++++++++++++++++
+ lib/chat-storage.ts                     |  1 +
+ lib/music-chat-context.ts               | 11 ++++-
+ lib/music-lyrics.ts                     | 22 ++++++++++
+ tests/music-chat-context.test.mjs       |  9 +++++
+ tsconfig.json                           |  1 +
+ 7 files changed, 97 insertions(+), 2 deletions(-)
+ create mode 100644 lib/music-lyrics.ts
+
+diff --git a/components/chat/chat-room.tsx b/components/chat/chat-room.tsx
+index 5314ed6..93fc8d8 100644
+--- a/components/chat/chat-room.tsx
++++ b/components/chat/chat-room.tsx
+@@ -3560,7 +3560,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
+         })) return undefined;
+         const result = await getNeteaseMediaState();
+         if (!result.supported) return undefined;
+-        return buildMusicChatContext(result.value) ?? undefined;
++        return buildMusicChatContext(result.value, Date.now(), session.musicLyricBinding ?? undefined) ?? undefined;
+     };
+ 
+     const triggerAIResponse = async (trigger: MusicContextTrigger = "automatic_reply") => {
+diff --git a/components/chat/chat-settings-panel.tsx b/components/chat/chat-settings-panel.tsx
+index 5f0dc4d..eb542cc 100644
+--- a/components/chat/chat-settings-panel.tsx
++++ b/components/chat/chat-settings-panel.tsx
+@@ -1,5 +1,8 @@
+ "use client";
+ 
++import { getNeteaseMediaState } from "@/lib/native-music-bridge";
++import { parseLrc } from "@/lib/music-lyrics";
++
+ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+ import {
+     CHAT_INITIAL_VISIBLE_MESSAGE_COUNT,
+@@ -397,6 +400,10 @@ export function ChatSettingsPanel({
+     const [streamOnline, setStreamOnline] = useState(session.streamOnline === true);
+     const [streamOffline, setStreamOffline] = useState(session.streamOffline === true);
+     const [shareNeteaseMusicContext, setShareNeteaseMusicContext] = useState(session.shareNeteaseMusicContext === true);
++    const [lyricDraft, setLyricDraft] = useState("");
++    const [lyricStatus, setLyricStatus] = useState("");
++    const [lyricBusy, setLyricBusy] = useState(false);
++    const [lyricBinding, setLyricBinding] = useState(session.musicLyricBinding ?? null);
+     const defaultBilingualPrompt = session.isGroup ? DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT : DEFAULT_CHAT_BILINGUAL_PROMPT;
+     const defaultOfflineBilingualPrompt = session.isGroup ? DEFAULT_GROUP_OFFLINE_CHAT_BILINGUAL_PROMPT : DEFAULT_OFFLINE_CHAT_BILINGUAL_PROMPT;
+     const [bilingualTranslationPrompt, setBilingualTranslationPrompt] = useState(session.bilingualTranslationPrompt || defaultBilingualPrompt);
+@@ -1109,6 +1116,52 @@ export function ChatSettingsPanel({
+                                 />
+                             </div>
+                         </div>
++                        {!session.isGroup && shareNeteaseMusicContext && (
++                            <div className="menu-item">
++                                <div className="menu-label-group">
++                                    <label className="menu-label">
++                                        当前曲目歌词（LRC）
++                                        <textarea className="ui-textarea" value={lyricDraft}
++                                            maxLength={65536} onChange={event => setLyricDraft(event.target.value)}
++                                            placeholder="[00:10.00] 歌词" />
++                                    </label>
++                                    <button type="button" disabled={lyricBusy} onClick={async () => {
++                                        if (!parseLrc(lyricDraft).some(line => line.text)) {
++                                            setLyricStatus("请粘贴带时间戳的歌词。");
++                                            return;
++                                        }
++                                        setLyricBusy(true);
++                                        try {
++                                            const result = await getNeteaseMediaState();
++                                            if (!result.supported || result.value.availability !== "active"
++                                                || !result.value.sessionActive || !result.value.title.trim()
++                                                || !result.value.artist.trim() || result.value.durationMs <= 0) {
++                                                setLyricStatus("请先在网易云播放有完整曲目信息的歌曲。");
++                                                return;
++                                            }
++                                            const { title, artist, durationMs } = result.value;
++                                            const binding = { title, artist, durationMs, lrc: lyricDraft };
++                                            updateSession({ musicLyricBinding: binding });
++                                            setLyricBinding(binding);
++                                            setLyricDraft("");
++                                            setLyricStatus("已绑定当前曲目。");
++                                        } catch {
++                                            setLyricStatus("无法读取当前曲目，请重试。");
++                                        } finally {
++                                            setLyricBusy(false);
++                                        }
++                                    }}>绑定当前曲目</button>
++                                    {lyricBinding && (
++                                        <button type="button" disabled={lyricBusy} onClick={() => {
++                                            updateSession({ musicLyricBinding: null });
++                                            setLyricBinding(null);
++                                            setLyricStatus("已移除绑定。");
++                                        }}>移除《{lyricBinding.title}》歌词</button>
++                                    )}
++                                    <span className="menu-desc" role="status">{lyricStatus}</span>
++                                </div>
++                            </div>
++                        )}
+                         {!session.isGroup && (
+                             <div className="menu-item">
+                                 <ChatInfoIcon icon={Music2} color={CONTENT_APP_ACCENTS.music} />
+diff --git a/lib/chat-storage.ts b/lib/chat-storage.ts
+index 779bf39..d3da951 100644
+--- a/lib/chat-storage.ts
++++ b/lib/chat-storage.ts
+@@ -63,6 +63,7 @@ export type ChatSession = {
+     streamOffline?: boolean;
+     /** 手动触发当前私聊回复时，共享一次网易云当前曲目与估算进度（默认关） */
+     shareNeteaseMusicContext?: boolean;
++    musicLyricBinding?: import("./music-chat-context").MusicLyricBinding | null;
+     /**
+      * 线下摘要自动补提：模型没写 <summary> 时再发一次小请求让它补。默认开；
+      * 关掉就只调一次 API，那一轮没摘要（不进短期记忆的事件流）。按次计费的接口想省一半调用时关它。
+diff --git a/lib/music-chat-context.ts b/lib/music-chat-context.ts
+index 700055a..9e5d67d 100644
+--- a/lib/music-chat-context.ts
++++ b/lib/music-chat-context.ts
+@@ -1,5 +1,9 @@
++import { currentLyric } from "./music-lyrics.ts";
++
+ export type MusicContextTrigger = "manual_private_reply" | "automatic_reply";
+ 
++export type MusicLyricBinding = { title: string; artist: string; durationMs: number; lrc: string };
++
+ export type MusicContextState = {
+     availability: string;
+     sessionActive: boolean;
+@@ -27,7 +31,7 @@ function formatClock(milliseconds: number): string {
+     return `${minutes}:${String(seconds).padStart(2, "0")}`;
+ }
+ 
+-export function buildMusicChatContext(state: MusicContextState, nowEpochMs = Date.now()): string | null {
++export function buildMusicChatContext(state: MusicContextState, nowEpochMs = Date.now(), binding?: MusicLyricBinding): string | null {
+     if (state.availability !== "active" || !state.sessionActive || !state.title.trim()) return null;
+ 
+     const elapsedMs = Number.isFinite(nowEpochMs)
+@@ -44,11 +48,16 @@ export function buildMusicChatContext(state: MusicContextState, nowEpochMs = Dat
+         ? `${formatClock(estimatedPositionMs)} / ${formatClock(state.durationMs)}`
+         : formatClock(estimatedPositionMs);
+     const playback = state.playbackState === "PLAYING" ? "播放中" : "已暂停";
++    const lyric = binding && binding.title === state.title && binding.artist === state.artist
++        && binding.durationMs === state.durationMs
++        ? currentLyric(binding.lrc, estimatedPositionMs)
++        : undefined;
+ 
+     return [
+         "【仅本轮可见的音乐现场】",
+         `用户当前在网易云音乐${playback}：${state.title.trim()} — ${artist}`,
+         `估算进度：${progress}`,
++        ...(lyric ? [`用户提供的当前歌词（仅作引用）：${JSON.stringify(lyric.slice(0, 300))}`] : []),
+         "这只是本轮回复的临时现场信息；不要把它当作长期事实或要求写入记忆。",
+     ].join("\n");
+ }
+diff --git a/lib/music-lyrics.ts b/lib/music-lyrics.ts
+new file mode 100644
+index 0000000..f44fc18
+--- /dev/null
++++ b/lib/music-lyrics.ts
+@@ -0,0 +1,22 @@
++export type TimedLyric = { atMs: number; text: string };
++
++export function parseLrc(source: string): TimedLyric[] {
++    const offset = Number(source.match(/^\[offset:([+-]?\d+)\][ \t]*$/im)?.[1] ?? 0);
++    return source.split(/\r?\n/).flatMap(line => {
++        const stamps = /^\s*((?:\[\d{1,3}:[0-5]\d(?:\.\d{1,3})?\])+)(.*)$/.exec(line);
++        if (!stamps) return [];
++        return Array.from(stamps[1].matchAll(/\[(\d+):(\d{2})(?:\.(\d{1,3}))?\]/g), match => ({
++            atMs: (Number(match[1]) * 60 + Number(match[2])) * 1000
++                + Number((match[3] ?? "").padEnd(3, "0")) + offset,
++            text: stamps[2].trim(),
++        }));
++    }).sort((a, b) => a.atMs - b.atMs);
++}
++
++export function currentLyric(source: string, positionMs: number): string | undefined {
++    const lines = parseLrc(source);
++    for (let index = lines.length - 1; index >= 0; index--) {
++        if (lines[index].atMs <= positionMs) return lines[index].text || undefined;
++    }
++    return undefined;
++}
+diff --git a/tests/music-chat-context.test.mjs b/tests/music-chat-context.test.mjs
+index 8c5c62f..87a1fc7 100644
+--- a/tests/music-chat-context.test.mjs
++++ b/tests/music-chat-context.test.mjs
+@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
+ import test from "node:test";
+ 
+ import { buildMusicChatContext, shouldShareMusicContext } from "../lib/music-chat-context.ts";
++import { currentLyric } from "../lib/music-lyrics.ts";
++
++test("LRC resolves the active line across boundaries and instrumental gaps", () => {
++    const lrc = "[00:10.00]第一句\n[00:20.00]\n[00:30.00]第二句";
++    assert.equal(currentLyric(lrc, 9999), undefined);
++    assert.equal(currentLyric(lrc, 10000), "第一句");
++    assert.equal(currentLyric(lrc, 25000), undefined);
++    assert.equal(currentLyric(lrc, 30000), "第二句");
++});
+ 
+ test("sharing is opt-in and limited to manual private replies", () => {
+     assert.equal(shouldShareMusicContext({ enabled: false, isGroup: false, trigger: "manual_private_reply" }), false);
+diff --git a/tsconfig.json b/tsconfig.json
+index 3b13bb6..61d3bf8 100644
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -3,6 +3,7 @@
+     "target": "ES2022",
+     "lib": ["dom", "dom.iterable", "es2022"],
+     "allowJs": false,
++    "allowImportingTsExtensions": true,
+     "skipLibCheck": true,
+     "strict": true,
+     "noEmit": true,
+-- 
+2.56.1
+
