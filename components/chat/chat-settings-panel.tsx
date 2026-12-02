@@ -402,6 +402,7 @@ export function ChatSettingsPanel({
     const [shareNeteaseMusicContext, setShareNeteaseMusicContext] = useState(session.shareNeteaseMusicContext === true);
     const [lyricDraft, setLyricDraft] = useState("");
     const [lyricStatus, setLyricStatus] = useState("");
+    const [autoLyrics, setAutoLyrics] = useState(session.autoLookupLyrics === true);
     const [lyricBusy, setLyricBusy] = useState(false);
     const [lyricBinding, setLyricBinding] = useState(session.musicLyricBinding ?? null);
     const defaultBilingualPrompt = session.isGroup ? DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT : DEFAULT_CHAT_BILINGUAL_PROMPT;
@@ -1120,7 +1121,13 @@ export function ChatSettingsPanel({
                             <div className="menu-item">
                                 <div className="menu-label-group">
                                     <label className="menu-label">
-                                        当前曲目歌词（LRC）
+                                        <input type="checkbox" checked={autoLyrics} onChange={e => {
+                                            setAutoLyrics(e.target.checked);
+                                            updateSession({ autoLookupLyrics: e.target.checked });
+                                        }} /> 自动匹配歌词（回复时向 LRCLIB 查询歌名和歌手）
+                                    </label>
+                                    <label className="menu-label">
+                                        手动绑定歌词（可选，优先使用）
                                         <textarea className="ui-textarea" value={lyricDraft}
                                             maxLength={65536} onChange={event => setLyricDraft(event.target.value)}
                                             placeholder="[00:10.00] 歌词" />

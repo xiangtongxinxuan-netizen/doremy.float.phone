@@ -90,6 +90,7 @@ import { CHAT_PLUGIN_TOAST_EVENT, getChatPluginRuntime } from "@/lib/chat-plugin
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import { getNeteaseMediaState } from "@/lib/native-music-bridge";
 import { buildMusicChatContext, shouldShareMusicContext, type MusicContextTrigger } from "@/lib/music-chat-context";
+import { lookupLyrics, sameTrack } from "@/lib/auto-lyrics";
 
 // ── Call system message detection ──────────────────────────
 // Call messages are stored with user/assistant role for correct prompt alternation,
@@ -3560,6 +3561,14 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         })) return undefined;
         const result = await getNeteaseMediaState();
         if (!result.supported) return undefined;
+        if (session.autoLookupLyrics && result.value.sessionActive && result.value.availability === "active"
+            && !sameTrack(session.musicLyricBinding, result.value)) {
+            const lyrics = await lookupLyrics(result.value);
+            const latest = await getNeteaseMediaState();
+            if (!latest.supported) return undefined;
+            return buildMusicChatContext(latest.value, Date.now(), sameTrack(session.musicLyricBinding, latest.value)
+                ? session.musicLyricBinding ?? undefined : lyrics) ?? undefined;
+        }
         return buildMusicChatContext(result.value, Date.now(), session.musicLyricBinding ?? undefined) ?? undefined;
     };
 
